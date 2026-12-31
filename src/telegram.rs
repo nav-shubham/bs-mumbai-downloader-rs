@@ -10,7 +10,7 @@ use grammers_client::media::Media;
 use grammers_client::{Client, SenderPool, SignInError, tl};
 use grammers_session::Session;
 use grammers_session::storages::SqliteSession;
-use grammers_session::types::{DcOption, PeerRef};
+use grammers_session::types::{DcOption, PeerAuth, PeerId, PeerRef};
 use regex::Regex;
 use tokio::task::JoinHandle;
 
@@ -517,26 +517,126 @@ pub fn parse_numeric_channel_id(channel_ref: &str) -> Option<i64> {
 }
 
 /// Resolve a channel username or numeric channel ID (`-100...`) to a `PeerRef`.
+///
+/// For numeric IDs, calls `messages.getDialogs` directly (avoiding `iter_dialogs()`'s
+/// per-channel SQLite `set_update_state` writes, which are slow and can fail on NTFS/WSL).
 pub async fn resolve_channel(client: &Client, channel_ref: &str) -> Result<PeerRef> {
     let trimmed = channel_ref.trim();
     if let Some(bare_id) = parse_numeric_channel_id(trimmed) {
         log::debug!("Resolving numeric channel ID '{trimmed}' (bare ID {bare_id}) via dialogs...");
-        let mut dialogs = client.iter_dialogs();
-        while let Some(dialog) = dialogs
-            .next()
-            .await
-            .context("failed to iterate Telegram dialogs")?
-        {
-            let peer = dialog.peer();
-            if peer.id().bare_id() == Some(bare_id) {
-                log::debug!(
-                    "Matched dialog '{}' ({})",
-                    peer.name().unwrap_or(""),
-                    peer.id()
-                );
-                return Ok(dialog.peer_ref());
+        let mut offset_date = 0i32;
+        let mut offset_id = 0i32;
+        let mut offset_peer = tl::enums::InputPeer::Empty;
+        let mut exclude_pinned = false;
+
+        for _page in 0..20 {
+            let res = client
+                .invoke(&tl::functions::messages::GetDialogs {
+                    exclude_pinned,
+                    folder_id: None,
+                    offset_date,
+                    offset_id,
+                    offset_peer: offset_peer.clone(),
+                    limit: 100,
+                    hash: 0,
+                })
+                .await
+                .context("failed to fetch Telegram dialogs")?;
+
+            let (dialogs, messages, users, chats, is_last) = match res {
+                tl::enums::messages::Dialogs::Dialogs(d) => {
+                    (d.dialogs, d.messages, d.users, d.chats, true)
+                }
+                tl::enums::messages::Dialogs::Slice(d) => {
+                    let last = d.dialogs.len() < 100;
+                    (d.dialogs, d.messages, d.users, d.chats, last)
+                }
+                tl::enums::messages::Dialogs::NotModified(_) => break,
+            };
+
+            let mut peer_refs: HashMap<PeerId, PeerRef> = HashMap::new();
+            for u in users {
+                if let tl::enums::User::User(user) = u {
+                    let id = PeerId::user_unchecked(user.id);
+                    let auth = PeerAuth::from_hash(user.access_hash.unwrap_or(0));
+                    peer_refs.insert(id, PeerRef { id, auth });
+                }
+            }
+            for c in chats {
+                match c {
+                    tl::enums::Chat::Channel(ch) => {
+                        let id = PeerId::channel_unchecked(ch.id);
+                        let auth = PeerAuth::from_hash(ch.access_hash.unwrap_or(0));
+                        let pref = PeerRef { id, auth };
+                        if ch.id == bare_id {
+                            log::debug!("Matched channel '{}' (id={})", ch.title, ch.id);
+                            return Ok(pref);
+                        }
+                        peer_refs.insert(id, pref);
+                    }
+                    tl::enums::Chat::ChannelForbidden(ch) => {
+                        let id = PeerId::channel_unchecked(ch.id);
+                        let auth = PeerAuth::from_hash(ch.access_hash);
+                        let pref = PeerRef { id, auth };
+                        if ch.id == bare_id {
+                            log::debug!("Matched channel '{}' (id={})", ch.title, ch.id);
+                            return Ok(pref);
+                        }
+                        peer_refs.insert(id, pref);
+                    }
+                    tl::enums::Chat::Chat(ch) => {
+                        let id = PeerId::chat_unchecked(ch.id);
+                        let pref = PeerRef {
+                            id,
+                            auth: PeerAuth::default(),
+                        };
+                        if ch.id == bare_id {
+                            log::debug!("Matched chat '{}' (id={})", ch.title, ch.id);
+                            return Ok(pref);
+                        }
+                        peer_refs.insert(id, pref);
+                    }
+                    _ => {}
+                }
+            }
+
+            if is_last || dialogs.is_empty() {
+                break;
+            }
+
+            let mut msg_dates: HashMap<i32, i32> = HashMap::new();
+            for m in messages {
+                match m {
+                    tl::enums::Message::Message(msg) => {
+                        msg_dates.insert(msg.id, msg.date);
+                    }
+                    tl::enums::Message::Service(msg) => {
+                        msg_dates.insert(msg.id, msg.date);
+                    }
+                    _ => {}
+                }
+            }
+
+            exclude_pinned = true;
+            if let Some(last_dialog) = dialogs.iter().rev().find_map(|d| match d {
+                tl::enums::Dialog::Dialog(inner) => Some(inner),
+                _ => None,
+            }) {
+                let last_pid = PeerId::from(last_dialog.peer.clone());
+                if let Some(pref) = peer_refs.get(&last_pid) {
+                    offset_peer = (*pref).into();
+                    offset_id = last_dialog.top_message;
+                    if let Some(&date) = msg_dates.get(&last_dialog.top_message) {
+                        offset_date = date;
+                    }
+                } else {
+                    break;
+                }
+            } else {
+                break;
             }
         }
+
         return Err(anyhow!(
             "Channel with numeric ID '{trimmed}' (bare ID {bare_id}) was not found in account dialogs"
         ));

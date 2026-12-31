@@ -51,7 +51,7 @@ fn show_downloaded_files(target_folder: &Path, paper_id: Option<&str>) {
     let mut table = Table::new();
     table
         .load_style(UTF8_FULL.with_rounded_corners())
-        .set_content_arrangement(ContentArrangement::Dynamic)
+        .set_content_arrangement(ContentArrangement::Disabled)
         .set_header(vec![
             "Filename",
             "Publication",

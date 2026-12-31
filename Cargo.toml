@@ -1,6 +1,6 @@
 [package]
 name = "bs-mumbai-downloader-rs"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 description = "Fast cross-platform Telegram newspaper PDF downloader (BS, IE, Mint, The Hindu, ET, FE)"
 authors = ["Shubham Kadam"]
