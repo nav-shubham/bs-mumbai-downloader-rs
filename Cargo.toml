@@ -1,0 +1,39 @@
+[package]
+name = "bs-mumbai-downloader-rs"
+version = "0.1.0"
+edition = "2024"
+description = "Fast cross-platform Telegram newspaper PDF downloader (BS, IE, Mint, The Hindu, ET, FE)"
+authors = ["Shubham Kadam"]
+
+[[bin]]
+name = "bsmumbai"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1.0.105"
+chrono = "0.4.46"
+clap = { version = "4", features = ["derive"] }
+comfy-table = "8.0.1"
+dotenvy = "0.15.7"
+env_logger = "0.11.13"
+grammers-client = "=0.12.0"
+grammers-mtsender = "=0.12.0"
+grammers-session = "=0.12.0"
+indicatif = "0.18.6"
+log = "0.4.35"
+open = "5.4.5"
+regex = "1.13.2"
+reqwest = { version = "0.13.6", default-features = false, features = [
+  "rustls",
+  "cookies",
+  "charset",
+  "http2",
+  "system-proxy",
+] }
+scraper = "0.29.0"
+serde = { version = "1", features = ["derive"] }
+tokio = { version = "1", features = ["full"] }
+toml = "1.2.3"
+
+[dev-dependencies]
+tempfile = "3.27.0"

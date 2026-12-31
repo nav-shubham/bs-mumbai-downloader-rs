@@ -1,0 +1,17 @@
+# Secrets and local config
+.env
+config.toml
+session/
+
+# Build and release artifacts
+target/
+dist/
+
+# Downloaded newspapers (if stored locally)
+downloads/
+*.tmp
+*.pdf
+
+# OS / editor noise
+.DS_Store
+Thumbs.db

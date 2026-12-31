@@ -1,0 +1,33 @@
+[telegram]
+# Telegram API credentials from https://my.telegram.org/apps
+api_id = 0
+api_hash = ""
+channel = "business_standard_newspapers_pdf"
+session_path = "session/bs_downloader"
+
+[download]
+target_folder = "downloads"
+edition_keyword = "mumbai"   # case-insensitive match against filename/caption
+publisher_keyword = "bs"     # secondary filter for Business Standard
+scan_message_limit = 100     # how many recent messages to scan per run
+papers = ["bs", "ie", "mint", "hindu", "et", "fe"]  # Newspapers to download
+filename_pattern = "BS_Mumbai_{date}.pdf"
+ie_filename_pattern = "IE_Mumbai_{date}.pdf"
+mint_channel = "live_mint_newspaper"
+mint_edition_keyword = "mumbai"
+mint_filename_pattern = "Mint_Mumbai_{date}.pdf"
+hindu_channel = "-1004418408088"
+hindu_edition_keyword = "delhi"
+hindu_filename_pattern = "TH_Delhi_{date}.pdf"
+hindu_scan_message_limit = 200
+et_channel = "thehindu_newspapers_pdf"
+et_edition_keyword = "mumbai"
+et_filename_pattern = "ET_Mumbai_{date}.pdf"
+et_scan_message_limit = 100
+fe_channel = "thehindu_newspapers_pdf"
+fe_edition_keyword = "mumbai"
+fe_filename_pattern = "FE_Mumbai_{date}.pdf"
+fe_scan_message_limit = 100
+fallback_enabled = true      # Fall back to dailyepaper.in if Telegram fails
+auto_open = false            # Automatically open the PDF in default viewer after download
+connections = 8              # Parallel download connections (1..=20)
