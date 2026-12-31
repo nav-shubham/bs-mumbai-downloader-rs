@@ -117,7 +117,7 @@ pub fn list_downloaded_files(target_folder: &Path, paper_id: Option<&str>) -> Ve
         })
         .collect();
 
-    files.sort_by(|a, b| b.1.cmp(&a.1));
+    files.sort_by_key(|a| std::cmp::Reverse(a.1));
     files.into_iter().map(|(p, _)| p).collect()
 }
 
